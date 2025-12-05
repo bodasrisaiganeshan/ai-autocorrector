@@ -1,0 +1,165 @@
+.issues-card {
+  max-height: 700px;
+  overflow-y: auto;
+}
+
+.issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.issue-item {
+  padding: 16px;
+  border-radius: 8px;
+  border-left: 4px solid;
+  transition: transform 0.2s, box-shadow 0.2s;
+  animation: slideIn 0.3s ease-out;
+}
+
+.issue-item:hover {
+  transform: translateX(4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.issue-critical {
+  background: #fee;
+  border-color: #f44336;
+}
+
+.issue-unsafe {
+  background: #fff3e0;
+  border-color: #ff9800;
+}
+
+.issue-warning {
+  background: #fff8e1;
+  border-color: #ffc107;
+}
+
+.issue-info {
+  background: #e3f2fd;
+  border-color: #2196f3;
+}
+
+.issue-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.issue-badge {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: white;
+}
+
+.badge-critical {
+  background: #f44336;
+}
+
+.badge-unsafe {
+  background: #ff9800;
+}
+
+.badge-warning {
+  background: #ffc107;
+  color: #333;
+}
+
+.badge-info {
+  background: #2196f3;
+}
+
+.issue-location {
+  color: #666;
+  font-size: 14px;
+  font-family: 'Fira Code', monospace;
+}
+
+.issue-message {
+  font-size: 15px;
+  color: #333;
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+.issue-meta {
+  display: flex;
+  gap: 15px;
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.issue-rule {
+  font-family: 'Fira Code', monospace;
+  background: #f5f5f5;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.issue-confidence.high {
+  color: #4caf50;
+  font-weight: 600;
+}
+
+.issue-confidence.medium {
+  color: #ff9800;
+  font-weight: 600;
+}
+
+.issue-confidence.low {
+  color: #f44336;
+  font-weight: 600;
+}
+
+.issue-fix {
+  background: #f9f9f9;
+  padding: 12px;
+  border-radius: 6px;
+  margin-top: 10px;
+  font-size: 14px;
+  border-left: 3px solid #4caf50;
+}
+
+.loading {
+  text-align: center;
+  padding: 60px 20px;
+  color: #666;
+}
+
+.spinner {
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #667eea;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 15px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: #999;
+}
+
+.empty-icon {
+  font-size: 4em;
+  margin-bottom: 20px;
+}
+
+.empty-state h3 {
+  color: #666;
+  margin-bottom: 10px;
+}

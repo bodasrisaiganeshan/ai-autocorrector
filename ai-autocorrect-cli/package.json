@@ -1,0 +1,28 @@
+{
+  "name": "ai-autocorrect-cli",
+  "version": "1.0.0",
+  "description": "AI-powered C code analyzer with error detection and auto-fix",
+  "main": "src/index.js",
+  "bin": {
+    "autocorrect": "./src/index.js"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "analyze": "node src/index.js analyze",
+    "test": "node src/index.js analyze examples/test_sample.c"
+  },
+  "keywords": [
+    "c",
+    "analyzer",
+    "linter",
+    "static-analysis",
+    "autocorrect"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "commander": "^11.1.0",
+    "ora": "^5.4.1"
+  }
+}

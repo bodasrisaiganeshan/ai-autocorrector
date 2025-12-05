@@ -1,0 +1,32 @@
+# AI-Autocorrect Configuration File
+# Project-specific rules and settings
+
+banned_functions:
+  - gets
+  - strcpy
+  - sprintf
+  - strcat
+
+custom_patterns:
+  - pattern: "goto"
+    severity: warning
+    message: "Avoid goto statements per team guidelines"
+
+severity_overrides:
+  - rule: "CERT-C-EXP34"
+    severity: critical
+
+mcp_servers:
+  - name: cert-c
+    endpoint: unix:///tmp/mcp-cert.sock
+    enabled: true
+  - name: misra-c
+    endpoint: unix:///tmp/mcp-misra.sock
+    enabled: true
+
+auto_fix:
+  enabled: false
+  min_confidence: 90
+  categories:
+    - syntax
+    - security

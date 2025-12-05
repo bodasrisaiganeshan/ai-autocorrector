@@ -1,0 +1,41 @@
+# AI Autocorrector Configuration
+# Place this file at the root of your C project
+
+# Functions that are banned from usage
+banned_functions:
+  - gets
+  - strcpy
+  - sprintf
+  - strcat
+  - scanf
+
+# Custom pattern matching rules
+custom_patterns:
+  - pattern: "goto"
+    severity: warning
+    message: "Avoid goto statements per team coding guidelines"
+  
+  - pattern: "system("
+    severity: critical
+    message: "system() calls are security risks"
+
+# Severity overrides for specific CERT-C/MISRA rules
+severity_overrides:
+  CERT-C-EXP34: critical   # Null pointer dereference
+  CERT-C-MEM30: critical   # Memory leak
+  MISRA-C-12.1: warning    # Precedence of operators
+
+# Auto-fix configuration
+auto_fix:
+  enabled: true
+  min_confidence: 90
+  categories:
+    - syntax
+    - security
+    - memory
+
+# Educational tutor mode settings  
+tutor_mode:
+  enabled: true
+  show_examples: true
+  gamification: true

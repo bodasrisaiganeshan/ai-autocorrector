@@ -1,0 +1,39 @@
+[package]
+name = "ai-autocorrecter-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# AST parsing
+tree-sitter = "0.20"
+tree-sitter-c = "0.20"
+
+# Async runtime for MCP communication
+tokio = { version = "1", features = ["full"] }
+
+# CLI interface
+clap = { version = "4", features = ["derive"] }
+
+# Serialization (for config files and diagnostics)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+# Binary protocol encoding
+bincode = "1"
+
+# Logging
+env_logger = "0.11"
+log = "0.4"
+
+# Error handling
+anyhow = "1"
+thiserror = "1"
+
+[dev-dependencies]
+# Testing utilities
+criterion = "0.5"
+
+[[bin]]
+name = "autocorrect"
+path = "src/main.rs"

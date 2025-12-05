@@ -1,0 +1,95 @@
+{
+    "name": "ai-autocorrect",
+    "displayName": "AI Autocorrect for C",
+    "description": "AI-powered C code analyzer with real-time error detection and auto-fix",
+    "version": "0.1.0",
+    "publisher": "ai-autocorrect",
+    "engines": {
+        "vscode": "^1.85.0"
+    },
+    "categories": [
+        "Linters",
+        "Programming Languages"
+    ],
+    "activationEvents": [],
+    "main": "./dist/extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "aiAutocorrect.analyzeFile",
+                "title": "Analyze Current File",
+                "category": "AI Autocorrect"
+            },
+            {
+                "command": "aiAutocorrect.analyzeWorkspace",
+                "title": "Analyze Workspace",
+                "category": "AI Autocorrect"
+            },
+            {
+                "command": "aiAutocorrect.clearDiagnostics",
+                "title": "Clear Diagnostics",
+                "category": "AI Autocorrect"
+            }
+        ],
+        "configuration": {
+            "title": "AI Autocorrect",
+            "properties": {
+                "aiAutocorrect.executablePath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Path to autocorrect executable (auto-detects if empty)"
+                },
+                "aiAutocorrect.analyzeOnSave": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Automatically analyze file when saved"
+                },
+                "aiAutocorrect.severity": {
+                    "type": "array",
+                    "default": [
+                        "critical",
+                        "warning",
+                        "info"
+                    ],
+                    "description": "Severity levels to display",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "critical",
+                            "warning",
+                            "info"
+                        ]
+                    }
+                }
+            }
+        },
+        "languages": [
+            {
+                "id": "c",
+                "extensions": [
+                    ".c",
+                    ".h"
+                ]
+            }
+        ]
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run esbuild-base -- --minify",
+        "esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node",
+        "esbuild": "npm run esbuild-base -- --sourcemap",
+        "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
+        "compile": "npm run esbuild",
+        "watch": "npm run esbuild-watch",
+        "test": "node ./out/test/runTest.js",
+        "lint": "eslint src --ext ts"
+    },
+    "devDependencies": {
+        "@types/node": "^20.10.0",
+        "@types/vscode": "^1.85.0",
+        "@typescript-eslint/eslint-plugin": "^6.13.0",
+        "@typescript-eslint/parser": "^6.13.0",
+        "esbuild": "^0.19.8",
+        "eslint": "^8.54.0",
+        "typescript": "^5.3.2"
+    }
+}
