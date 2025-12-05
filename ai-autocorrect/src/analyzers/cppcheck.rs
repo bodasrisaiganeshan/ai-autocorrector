@@ -106,6 +106,11 @@ fn parse_cppcheck_xml(xml: &str) -> Vec<RawDiagnostic> {
             let msg_id = extract_xml_attr(line, "id")
                 .unwrap_or("unknown");
             
+            // Skip informational messages like missingIncludeSystem and checkersReport
+            if msg_id == "missingIncludeSystem" || msg_id == "checkersReport" {
+                continue;
+            }
+            
             // Map severity
             let severity = match severity_str {
                 "error" => Severity::Critical,
@@ -124,7 +129,8 @@ fn parse_cppcheck_xml(xml: &str) -> Vec<RawDiagnostic> {
                 error_code,
                 severity,
                 confidence: if severity == Severity::Critical { 90 } else { 80 },
-                source: "cppcheck".to_string(),
+                source: format!("cppcheck:{}", msg_id),
+                suggestion: None,
             });
         }
     }

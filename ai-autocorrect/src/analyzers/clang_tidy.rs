@@ -44,16 +44,16 @@ impl Analyzer for ClangTidy {
             None
         };
         
-        let target_file = temp_file.as_ref()
-            .map(|p| p.to_str().unwrap())
-            .unwrap_or(file_path);
+        let target_file: String = temp_file.as_ref()
+            .map(|p| p.to_str().unwrap().to_string())
+            .unwrap_or_else(|| file_path.to_string());
         
         // Run clang-tidy
         let output = Command::new("clang-tidy")
             .arg(format!("--checks={}", self.checks))
             .arg("--export-fixes=-")
             .arg("--format-style=file")
-            .arg(target_file)
+            .arg(&target_file)
             .arg("--")
             .output();
         
@@ -65,7 +65,7 @@ impl Analyzer for ClangTidy {
         match output {
             Ok(result) if result.status.success() || !result.stdout.is_empty() => {
                 let output_str = String::from_utf8_lossy(&result.stdout);
-                Ok(parse_clang_tidy_output(&output_str))
+                Ok(parse_clang_tidy_output(&output_str, &target_file))
             }
             Ok(result) => {
                 let stderr = String::from_utf8_lossy(&result.stderr);
@@ -74,7 +74,7 @@ impl Analyzer for ClangTidy {
                 }
                 // Still try to parse output
                 let output_str = String::from_utf8_lossy(&result.stdout);
-                Ok(parse_clang_tidy_output(&output_str))
+                Ok(parse_clang_tidy_output(&output_str, &target_file))
             }
             Err(e) => {
                 if e.kind() == std::io::ErrorKind::NotFound {
@@ -94,7 +94,7 @@ impl Analyzer for ClangTidy {
 }
 
 /// Parse clang-tidy output format
-fn parse_clang_tidy_output(output: &str) -> Vec<RawDiagnostic> {
+fn parse_clang_tidy_output(output: &str, _target_file: &str) -> Vec<RawDiagnostic> {
     let mut diagnostics = Vec::new();
     
     for line in output.lines() {
@@ -133,6 +133,7 @@ fn parse_clang_tidy_output(output: &str) -> Vec<RawDiagnostic> {
                             severity,
                             confidence: if severity == Severity::Critical { 95 } else { 85 },
                             source: "clang-tidy".to_string(),
+                            suggestion: None,
                         });
                     }
                 }

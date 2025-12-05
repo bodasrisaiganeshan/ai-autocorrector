@@ -30,10 +30,17 @@ export interface AnalysisResult {
 export class AutocorrectAnalyzer {
     private executablePath: string | null = null;
     private context: vscode.ExtensionContext;
+    private outputChannel: vscode.OutputChannel;
 
-    constructor(context: vscode.ExtensionContext) {
+    constructor(context: vscode.ExtensionContext, outputChannel: vscode.OutputChannel) {
         this.context = context;
+        this.outputChannel = outputChannel;
         this.findExecutable();
+    }
+
+    private log(message: string): void {
+        console.log(message);
+        this.outputChannel.appendLine(`[${new Date().toLocaleTimeString()}] ${message}`);
     }
 
     private findExecutable(): void {
@@ -43,7 +50,7 @@ export class AutocorrectAnalyzer {
 
         if (configPath && fs.existsSync(configPath)) {
             this.executablePath = configPath;
-            console.log(`Using configured executable: ${configPath}`);
+            this.log(`Using configured executable: ${configPath}`);
             return;
         }
 
@@ -55,6 +62,7 @@ export class AutocorrectAnalyzer {
                 'ai-autocorrect/target/debug/autocorrect.exe',
                 '../ai-autocorrect/target/release/autocorrect.exe',
                 '../ai-autocorrect/target/debug/autocorrect.exe',
+                '../target/release/autocorrect.exe',
             ];
 
             for (const folder of workspaceFolders) {
@@ -62,7 +70,7 @@ export class AutocorrectAnalyzer {
                     const fullPath = path.join(folder.uri.fsPath, searchPath);
                     if (fs.existsSync(fullPath)) {
                         this.executablePath = fullPath;
-                        console.log(`Found executable at: ${fullPath}`);
+                        this.log(`Found executable at: ${fullPath}`);
                         return;
                     }
                 }
@@ -73,14 +81,16 @@ export class AutocorrectAnalyzer {
         const bundledPath = path.join(this.context.extensionPath, 'bin', 'autocorrect.exe');
         if (fs.existsSync(bundledPath)) {
             this.executablePath = bundledPath;
-            console.log(`Using bundled executable: ${bundledPath}`);
+            this.log(`Using bundled executable: ${bundledPath}`);
             return;
         }
 
-        console.warn('Autocorrect executable not found');
+        this.log('Autocorrect executable not found');
     }
 
     public async analyze(filePath: string): Promise<AnalysisResult> {
+        this.log(`Analyzing file: ${filePath}`);
+
         if (!this.executablePath) {
             this.findExecutable(); // Try again
             if (!this.executablePath) {
@@ -95,6 +105,7 @@ export class AutocorrectAnalyzer {
 
         return new Promise((resolve) => {
             const args = ['analyze', filePath, '--json'];
+            this.log(`Running: ${this.executablePath} ${args.join(' ')}`);
 
             const proc = cp.spawn(this.executablePath!, args, {
                 cwd: path.dirname(filePath),
@@ -172,11 +183,14 @@ export class AutocorrectAnalyzer {
                 // Get message from next lines
                 let message = '';
                 let rule = '';
+                let suggestion = '';
 
-                for (let j = i + 1; j < Math.min(i + 5, lines.length); j++) {
+                for (let j = i + 1; j < Math.min(i + 6, lines.length); j++) {
                     const nextLine = lines[j].trim();
                     if (nextLine.startsWith('Rule:')) {
                         rule = nextLine.replace('Rule:', '').trim();
+                    } else if (nextLine.startsWith('Suggestion:')) {
+                        suggestion = nextLine.replace('Suggestion:', '').trim();
                     } else if (!nextLine.startsWith('[') && nextLine.length > 0 && !message) {
                         message = nextLine;
                     }
@@ -188,7 +202,7 @@ export class AutocorrectAnalyzer {
                     severity,
                     rule,
                     message: message || 'Issue detected',
-                    suggestion: '',
+                    suggestion: suggestion || '',
                     confidence: 90
                 });
             }

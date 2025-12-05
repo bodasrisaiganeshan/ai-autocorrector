@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { AutocorrectAnalyzer } from './analyzer';
 import { DiagnosticsManager } from './diagnostics';
 import { StatusBarManager } from './statusBar';
+import { SuggestionProvider } from './suggestionProvider';
 
 let analyzer: AutocorrectAnalyzer;
 let diagnosticsManager: DiagnosticsManager;
@@ -11,7 +12,8 @@ export function activate(context: vscode.ExtensionContext): void {
     console.log('AI Autocorrect extension activated');
 
     // Initialize components
-    analyzer = new AutocorrectAnalyzer(context);
+    const outputChannel = vscode.window.createOutputChannel('AI Autocorrect');
+    analyzer = new AutocorrectAnalyzer(context, outputChannel);
     diagnosticsManager = new DiagnosticsManager();
     statusBarManager = new StatusBarManager();
 
@@ -26,8 +28,8 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             const doc = editor.document;
-            if (doc.languageId !== 'c') {
-                vscode.window.showWarningMessage('AI Autocorrect works only with C files');
+            if (doc.languageId !== 'c' && doc.languageId !== 'cpp') {
+                vscode.window.showWarningMessage('AI Autocorrect works only with C/C++ files');
                 return;
             }
 
@@ -50,22 +52,31 @@ export function activate(context: vscode.ExtensionContext): void {
         const config = vscode.workspace.getConfiguration('aiAutocorrect');
         const analyzeOnSave = config.get<boolean>('analyzeOnSave', true);
 
-        if (analyzeOnSave && doc.languageId === 'c') {
+        if (analyzeOnSave && (doc.languageId === 'c' || doc.languageId === 'cpp')) {
             await analyzeDocument(doc);
         }
     });
 
     // Show status bar for C files
     const onEditorChange = vscode.window.onDidChangeActiveTextEditor((editor) => {
-        if (editor?.document.languageId === 'c') {
+        if (editor?.document.languageId === 'c' || editor?.document.languageId === 'cpp') {
             statusBarManager.show();
         } else {
             statusBarManager.hide();
         }
     });
 
+    // Register Code Action Provider for Quick Fixes
+    const suggestionProvider = vscode.languages.registerCodeActionsProvider(
+        'c',
+        new SuggestionProvider(),
+        {
+            providedCodeActionKinds: SuggestionProvider.providedCodeActionKinds
+        }
+    );
+
     // Initial status bar visibility
-    if (vscode.window.activeTextEditor?.document.languageId === 'c') {
+    if (vscode.window.activeTextEditor?.document.languageId === 'c' || vscode.window.activeTextEditor?.document.languageId === 'cpp') {
         statusBarManager.show();
     }
 
@@ -75,7 +86,8 @@ export function activate(context: vscode.ExtensionContext): void {
         onSaveSubscription,
         onEditorChange,
         diagnosticsManager,
-        statusBarManager
+        statusBarManager,
+        suggestionProvider
     );
 }
 

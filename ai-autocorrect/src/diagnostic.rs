@@ -25,6 +25,42 @@ pub fn decode_diagnostics(
     
     let mut decoded = Vec::new();
     for raw in raw_diagnostics {
+        // Handle cppcheck:RULEID format specially
+        if raw.source.starts_with("cppcheck:") {
+            let rule_id = raw.source.strip_prefix("cppcheck:").unwrap_or("unknown");
+            let (message, suggestion) = get_cppcheck_message(rule_id);
+            decoded.push(DecodedDiagnostic {
+                line: raw.line as usize,
+                column: raw.column as usize,
+                severity: raw.severity,
+                confidence: raw.confidence,
+                message,
+                rule_source: "cppcheck".to_string(),
+                rule_id: rule_id.to_string(),
+                fix_suggestion: Some(suggestion),
+                explanation: None,
+            });
+            continue;
+        }
+        
+        // Handle mcp-cppcheck:RULEID format specially
+        if raw.source.starts_with("mcp-cppcheck:") {
+            let rule_id = raw.source.strip_prefix("mcp-cppcheck:").unwrap_or("unknown");
+            let (message, suggestion) = get_cppcheck_message(rule_id);
+            decoded.push(DecodedDiagnostic {
+                line: raw.line as usize,
+                column: raw.column as usize,
+                severity: raw.severity,
+                confidence: raw.confidence,
+                message,
+                rule_source: "cppcheck".to_string(),
+                rule_id: rule_id.to_string(),
+                fix_suggestion: raw.suggestion.clone().or(Some(suggestion)),
+                explanation: None,
+            });
+            continue;
+        }
+        
         if let Some(template) = decoder.get_template(raw.error_code, &raw.source) {
             decoded.push(DecodedDiagnostic {
                 line: raw.line as usize,
@@ -49,7 +85,56 @@ pub fn decode_diagnostics(
     Ok(decoded)
 }
 
-/// Template for diagnostic messages
+/// Get message and suggestion for cppcheck rule ID
+fn get_cppcheck_message(rule_id: &str) -> (String, String) {
+    match rule_id {
+        "nullPointer" => (
+            "Null pointer dereference".to_string(),
+            "Check if pointer is NULL before dereferencing.".to_string(),
+        ),
+        "uninitvar" | "uninitdata" => (
+            "Uninitialized variable".to_string(),
+            "Initialize the variable before use.".to_string(),
+        ),
+        "memleak" | "memleakOnRealloc" => (
+            "Memory leak detected".to_string(),
+            "Free the allocated memory using free().".to_string(),
+        ),
+        "bufferAccessOutOfBounds" | "arrayIndexOutOfBounds" => (
+            "Buffer/array access out of bounds".to_string(),
+            "Ensure index is within array bounds.".to_string(),
+        ),
+        "useAfterFree" => (
+            "Use after free".to_string(),
+            "Don't use memory after freeing it.".to_string(),
+        ),
+        "resourceLeak" => (
+            "Resource leak detected".to_string(),
+            "Close the resource/file handle.".to_string(),
+        ),
+        "unreadVariable" => (
+            "Variable assigned but never read".to_string(),
+            "Remove the unused assignment.".to_string(),
+        ),
+        "unusedVariable" => (
+            "Unused variable".to_string(),
+            "Remove the unused variable.".to_string(),
+        ),
+        "variableScope" => (
+            "Variable scope can be reduced".to_string(),
+            "Limit variable scope to where it is used.".to_string(),
+        ),
+        "duplicateBreak" => (
+            "Duplicate break statement".to_string(),
+            "Remove the redundant break.".to_string(),
+        ),
+        _ => (
+            format!("cppcheck: {}", rule_id),
+            "Review this issue.".to_string(),
+        ),
+    }
+}
+
 #[derive(Debug, Clone)]
 struct DiagnosticTemplate {
     pub message: String,
@@ -253,6 +338,7 @@ mod tests {
                 severity: Severity::Critical,
                 confidence: 92,
                 source: "cert-c".to_string(),
+                suggestion: None,
             },
         ];
         
@@ -271,6 +357,7 @@ mod tests {
                 severity: Severity::Warning,
                 confidence: 85,
                 source: "misra-c".to_string(),
+                suggestion: None,
             },
             RawDiagnostic {
                 line: 5,
@@ -279,6 +366,7 @@ mod tests {
                 severity: Severity::Critical,
                 confidence: 92,
                 source: "cert-c".to_string(),
+                suggestion: None,
             },
         ];
         

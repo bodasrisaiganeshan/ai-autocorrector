@@ -13,7 +13,7 @@ target/
 
 # IDE and editor files
 .vs/
-.vscode/
+
 .idea/
 *.swp
 *.swo

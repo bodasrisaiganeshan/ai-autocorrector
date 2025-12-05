@@ -60,17 +60,32 @@ export class DiagnosticsManager implements vscode.Disposable {
     }
 
     private formatMessage(issue: Issue): string {
+        // Create beautiful, structured message
         let message = issue.message;
 
-        if (issue.suggestion) {
-            message += `\n\n💡 Fix: ${issue.suggestion}`;
+        // Add rule badge if available
+        if (issue.rule && issue.rule !== 'Unknown') {
+            message = `[${issue.rule}] ${message}`;
         }
 
+        // Add styled suggestion
+        if (issue.suggestion) {
+            message += `\n\n💡 Suggestion: ${issue.suggestion}`;
+        }
+
+        // Add confidence indicator with visual bar
         if (issue.confidence > 0) {
-            message += `\n\n📊 Confidence: ${issue.confidence}%`;
+            const confidenceBar = this.getConfidenceBar(issue.confidence);
+            message += `\n\n📊 Confidence: ${confidenceBar} ${issue.confidence}%`;
         }
 
         return message;
+    }
+
+    private getConfidenceBar(confidence: number): string {
+        const filled = Math.round(confidence / 10);
+        const empty = 10 - filled;
+        return '█'.repeat(filled) + '░'.repeat(empty);
     }
 
     public dispose(): void {

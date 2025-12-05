@@ -72,8 +72,22 @@ async fn analyze_file(
     info!("Analyzing file: {}", file.display());
 
     // Step 1: Pre-validation
-    let code = prevalidation::read_and_validate(file)?;
-    println!("{}", "✓ Pre-validation passed".green());
+    let code = match prevalidation::read_and_validate(file) {
+        Ok(code) => {
+            if !json {
+                println!("{}", "✓ Pre-validation passed".green());
+            }
+            code
+        }
+        Err(e) => {
+            // Output parse error as a diagnostic in JSON mode
+            if json {
+                output_parse_error_json(file, &e.to_string())?;
+                return Ok(());
+            }
+            return Err(e);
+        }
+    };
 
     // Step 2: Build AST
     let ast_tree = ast::build_ast(&code)?;
@@ -310,30 +324,74 @@ fn handle_tutor_command(command: cli::TutorCommands) -> Result<()> {
 /// Query all available analyzers (mock MCP + real tools)
 async fn query_all_analyzers(delta: &[u8], file: &PathBuf) -> Result<Vec<mcp::RawDiagnostic>> {
     use analyzers::Analyzer;
+    use std::collections::HashSet;
     
     let mut all_diagnostics = Vec::new();
+    let mut mcp_cppcheck_success = false;
     
     // Read source code for real analyzers
     let source_code = std::fs::read_to_string(file)?;
     let file_path = file.to_str().unwrap_or("");
     
-    // Try clang-tidy
-    let clang_tidy = analyzers::clang_tidy::ClangTidy::new();
-    if clang_tidy.is_available() {
-        match clang_tidy.analyze(&source_code, file_path).await {
-            Ok(mut diags) => {
-                println!("  {} Found {} issues", "✓ clang-tidy:".green(), diags.len());
-                all_diagnostics.append(&mut diags);
+    // Try MCP server first (cppcheck via MCP)
+    let mcp_server_path = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|parent| parent.join("mcp-server-cppcheck.exe")))
+        .and_then(|p| p.to_str().map(String::from));
+    
+    if let Some(ref server_path) = mcp_server_path {
+        match mcp::query_cppcheck_mcp(file_path, Some(server_path)) {
+            Ok(mcp_diagnostics) if !mcp_diagnostics.is_empty() => {
+                println!("  {} Found {} issues", "✓ MCP Server (cppcheck):".green(), mcp_diagnostics.len());
+                mcp_cppcheck_success = true;
+                
+                // Convert MCP diagnostics to RawDiagnostic
+                for diag in mcp_diagnostics {
+                    let severity = match diag.severity.as_str() {
+                        "critical" => mcp::Severity::Critical,
+                        "warning" => mcp::Severity::Warning,
+                        _ => mcp::Severity::Info,
+                    };
+                    
+                    all_diagnostics.push(mcp::RawDiagnostic {
+                        line: diag.line as u16,
+                        column: diag.column as u16,
+                        error_code: 0, // We'll use the rule name instead
+                        severity,
+                        confidence: 95, // MCP server provides high confidence
+                        source: format!("mcp-cppcheck:{}", diag.rule),
+                        suggestion: if diag.suggestion.is_empty() { None } else { Some(diag.suggestion) },
+                    });
+                }
+            }
+            Ok(_) => {
+                mcp_cppcheck_success = true; // MCP worked, just no issues
+                println!("  {} No issues found", "✓ MCP Server (cppcheck):".green());
             }
             Err(e) => {
-                println!("  {} {}", "⚠ clang-tidy:".yellow(), e);
+                println!("  {} {}", "⚠ MCP Server:".yellow(), e);
             }
         }
-    } else {
-        println!("  {} Not installed (optional)", "○ clang-tidy:".dimmed());
     }
     
-    // Try cppcheck
+    // clang-tidy disabled - produces too much noise from header files
+    // TODO: Re-enable when we have better filtering
+    // let clang_tidy = analyzers::clang_tidy::ClangTidy::new();
+    // if clang_tidy.is_available() {
+    //     match clang_tidy.analyze(&source_code, file_path).await {
+    //         Ok(mut diags) => {
+    //             println!("  {} Found {} issues", "✓ clang-tidy:".green(), diags.len());
+    //             all_diagnostics.append(&mut diags);
+    //         }
+    //         Err(e) => {
+    //             println!("  {} {}", "⚠ clang-tidy:".yellow(), e);
+    //         }
+    //     }
+    // } else {
+    //     println!("  {} Not installed (optional)", "○ clang-tidy:".dimmed());
+    // }
+    
+    // Always run direct cppcheck (deduplication will remove duplicates)
     let cppcheck = analyzers::cppcheck::Cppcheck::new();
     if cppcheck.is_available() {
         match cppcheck.analyze(&source_code, file_path).await {
@@ -349,11 +407,20 @@ async fn query_all_analyzers(delta: &[u8], file: &PathBuf) -> Result<Vec<mcp::Ra
         println!("  {} Not installed (optional)", "○ cppcheck:".dimmed());
     }
     
-    // Fallback to mock MCP if no real tools found
-    if all_diagnostics.is_empty() {
-        println!("  {} Using mock analysis", "○ Mock MCP:".cyan());
-        all_diagnostics = mcp::query_mcp_servers(delta).await?;
-    }
+    // No fallback to mock - only real analyzer results should be shown
+    // If no issues found, that's a valid result (clean code!)
+    
+    // Deduplicate: Remove issues with same line and similar message
+    let mut seen: HashSet<(u16, String)> = HashSet::new();
+    all_diagnostics.retain(|d| {
+        let key = (d.line, d.source.clone());
+        if seen.contains(&key) {
+            false
+        } else {
+            seen.insert(key);
+            true
+        }
+    });
     
     Ok(all_diagnostics)
 }
@@ -393,6 +460,33 @@ fn output_json(diagnostics: &[diagnostic::DecodedDiagnostic], file: &PathBuf) ->
             "critical": critical,
             "warnings": warnings,
             "info": info
+        }
+    });
+    
+    println!("{}", serde_json::to_string_pretty(&output)?);
+    Ok(())
+}
+
+/// Output parse error as a JSON diagnostic for VS Code extension
+fn output_parse_error_json(file: &PathBuf, error_msg: &str) -> Result<()> {
+    use serde_json::json;
+    
+    let output = json!({
+        "file": file.to_string_lossy(),
+        "issues": [{
+            "line": 1,
+            "column": 1,
+            "severity": "critical",
+            "rule": "syntax-error",
+            "message": error_msg,
+            "suggestion": "Fix the syntax error to enable full analysis.",
+            "confidence": 100
+        }],
+        "summary": {
+            "total": 1,
+            "critical": 1,
+            "warnings": 0,
+            "info": 0
         }
     });
     

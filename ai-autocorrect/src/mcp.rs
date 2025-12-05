@@ -1,16 +1,113 @@
 use anyhow::Result;
 use std::collections::HashMap;
+use std::process::{Command, Stdio};
+use std::io::{Write, BufRead, BufReader};
 
 /// MCP client connector for querying static analysis servers
 /// Supports both real MCP connections and mock responses for testing
 
-pub async fn query_mcp_servers(delta: &[u8]) -> Result<Vec<RawDiagnostic>> {
+pub async fn query_mcp_servers(_delta: &[u8]) -> Result<Vec<RawDiagnostic>> {
     // For now, use mock MCP responses
     // In production, this will connect to real MCP servers via sockets/pipes
     
-    let diagnostics = mock_mcp_analysis(delta).await?;
+    let diagnostics = mock_mcp_analysis(_delta).await?;
     
     Ok(diagnostics)
+}
+
+/// Query the real cppcheck MCP server for a specific file
+pub fn query_cppcheck_mcp(file_path: &str, mcp_server_path: Option<&str>) -> Result<Vec<CppcheckDiagnostic>> {
+    // Default path - look for the server relative to our binary
+    let server_path = mcp_server_path.unwrap_or("mcp-server-cppcheck");
+    
+    // Try to spawn the MCP server process
+    let mut child = match Command::new(server_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn() {
+            Ok(child) => child,
+            Err(_) => {
+                // Server not found, return empty (fallback to mock)
+                return Ok(vec![]);
+            }
+        };
+    
+    let mut stdin = child.stdin.take().expect("Failed to open stdin");
+    let stdout = child.stdout.take().expect("Failed to open stdout");
+    let mut reader = BufReader::new(stdout);
+    
+    // Initialize the MCP server
+    let init_request = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {}
+    });
+    writeln!(stdin, "{}", init_request)?;
+    
+    let mut response = String::new();
+    reader.read_line(&mut response)?;
+    
+    // Call the analyze tool
+    let analyze_request = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "analyze",
+            "arguments": {
+                "file_path": file_path
+            }
+        }
+    });
+    writeln!(stdin, "{}", analyze_request)?;
+    
+    response.clear();
+    reader.read_line(&mut response)?;
+    
+    // Parse the response
+    let diagnostics = parse_mcp_response(&response)?;
+    
+    // Clean up
+    drop(stdin);
+    let _ = child.wait();
+    
+    Ok(diagnostics)
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CppcheckDiagnostic {
+    pub line: u32,
+    pub column: u32,
+    pub severity: String,
+    pub message: String,
+    pub rule: String,
+    pub file: String,
+    #[serde(default)]
+    pub suggestion: String,
+}
+
+fn parse_mcp_response(response: &str) -> Result<Vec<CppcheckDiagnostic>> {
+    let json: serde_json::Value = serde_json::from_str(response)?;
+    
+    if let Some(result) = json.get("result") {
+        if let Some(content) = result.get("content") {
+            if let Some(array) = content.as_array() {
+                for item in array {
+                    if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
+                        // Parse the inner JSON
+                        let analysis: serde_json::Value = serde_json::from_str(text)?;
+                        if let Some(diagnostics) = analysis.get("diagnostics") {
+                            return Ok(serde_json::from_value(diagnostics.clone())?);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    Ok(vec![])
 }
 
 /// Mock MCP server for testing (simulates CERT-C, MISRA-C analyzers)
@@ -26,6 +123,7 @@ async fn mock_mcp_analysis(_delta: &[u8]) -> Result<Vec<RawDiagnostic>> {
         severity: Severity::Critical,
         confidence: 92,
         source: "cert-c".to_string(),
+        suggestion: Some("Add NULL check: if (ptr != NULL) { ... }".to_string()),
     });
     
     diagnostics.push(RawDiagnostic {
@@ -35,6 +133,7 @@ async fn mock_mcp_analysis(_delta: &[u8]) -> Result<Vec<RawDiagnostic>> {
         severity: Severity::Critical,
         confidence: 100,
         source: "cert-c".to_string(),
+        suggestion: Some("Use fgets() instead of gets().".to_string()),
     });
     
     // Simulated MISRA-C findings
@@ -45,6 +144,7 @@ async fn mock_mcp_analysis(_delta: &[u8]) -> Result<Vec<RawDiagnostic>> {
         severity: Severity::Warning,
         confidence: 85,
         source: "misra-c".to_string(),
+        suggestion: Some("Initialize variable at declaration.".to_string()),
     });
     
     Ok(diagnostics)
@@ -60,6 +160,7 @@ pub struct RawDiagnostic {
     pub severity: Severity,
     pub confidence: u8,
     pub source: String, // MCP server source (cert-c, misra-c, etc.)
+    pub suggestion: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]

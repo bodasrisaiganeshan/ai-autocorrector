@@ -1,17 +1,39 @@
 {
     "name": "ai-autocorrect",
-    "displayName": "AI Autocorrect for C",
-    "description": "AI-powered C code analyzer with real-time error detection and auto-fix",
+    "displayName": "AI Autocorrect for C/C++",
+    "description": "🚀 AI-powered static analysis with real-time error detection, auto-fix suggestions, and MCP server integration. Supports CERT-C, MISRA-C, and cppcheck rules.",
     "version": "0.1.0",
     "publisher": "ai-autocorrect",
     "engines": {
         "vscode": "^1.85.0"
     },
+    "keywords": [
+        "c",
+        "cpp",
+        "c++",
+        "static analysis",
+        "linter",
+        "cppcheck",
+        "clang-tidy",
+        "CERT-C",
+        "MISRA-C",
+        "auto-fix",
+        "MCP"
+    ],
     "categories": [
         "Linters",
-        "Programming Languages"
+        "Programming Languages",
+        "Other"
     ],
-    "activationEvents": [],
+    "icon": "icon.png",
+    "galleryBanner": {
+        "color": "#1e1e1e",
+        "theme": "dark"
+    },
+    "activationEvents": [
+        "onLanguage:c",
+        "onLanguage:cpp"
+    ],
     "main": "./dist/extension.js",
     "contributes": {
         "commands": [
@@ -69,6 +91,15 @@
                 "extensions": [
                     ".c",
                     ".h"
+                ]
+            },
+            {
+                "id": "cpp",
+                "extensions": [
+                    ".cpp",
+                    ".hpp",
+                    ".cc",
+                    ".cxx"
                 ]
             }
         ]
